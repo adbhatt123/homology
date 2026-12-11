@@ -1,15 +1,10 @@
 // Slack review: each new application is posted to the reviewers' private
 // channel, and reviewers can decide there.
 //
-// What this file can do in Slack: post and edit its own messages in the one
-// configured channel, open one dialog for notes, and read that channel's
-// privacy setting and member list. It has no way to invite anyone to the
-// workspace, so the invitation stays a manual step that a reviewer records.
+// The private review card shows the welcome email and lets a reviewer send
+// it with the configured Homology join link. Other reviewer email drafts
+// and individual manual invitations keep their separate controls.
 //
-// A reviewer can also move an application to an intro call from here, and
-// record the welcome or decline email that follows a decision. Those are
-// emails the reviewer sends from their own inbox: a button only opens the
-// draft. A record made by mistake is cleared in the review view.
 //
 // Three checks stand between a button press and a change:
 //   1. Slack's signature on the request, so it really came from Slack
@@ -33,7 +28,7 @@ import {
   setStatus,
   spamCheckOf,
 } from './applications.js';
-import { draftUrls } from './emails.js';
+import { draftUrls, welcomeDelivery } from './emails.js';
 import { normalizeLinkedin } from './validate.js';
 
 const API = 'https://slack.com/api';
@@ -148,12 +143,13 @@ export const SPAM_CHECK_LINE =
   "*Check this one before you trust it.* It filled in a field on the form that people can't see. That is usually a bot, but a browser's autofill can do it for a real person too. It was kept so you can decide. No receipt email was sent.";
 
 // `drafts` holds the Gmail draft links: { call, welcome, decline }.
-export function applicationMessage(app, { reviewUrl, invitesUrl, drafts = {} }) {
+export function applicationMessage(app, { reviewUrl, invitesUrl, drafts = {}, directWelcome = false, joinUrl = '' }) {
   const a = app.answers;
   const inv = app.invitation;
   const call = callOf(app);
   const emails = emailsOf(app);
   const locked = inv.status !== 'not_sent';
+  const delivery = directWelcome && (app.welcomeAttempt || welcomeDelivery(app, joinUrl));
 
   const blocks = [
     { type: 'header', text: plain(a.fullName, 150) },
@@ -179,8 +175,14 @@ export function applicationMessage(app, { reviewUrl, invitesUrl, drafts = {} }) 
   // An email that went out stays on the message even if the decision later changes.
   if (app.status === 'call' || call.inviteSentAt) blocks.push({ type: 'section', text: markup(callLine(app)) });
   if (app.status === 'declined' || emails.decline.sentAt) blocks.push({ type: 'section', text: markup(emailLine(app, 'decline')) });
-  if (app.status === 'approved' || emails.welcome.sentAt) blocks.push({ type: 'section', text: markup(emailLine(app, 'welcome')) });
-  if (app.status === 'approved' || locked) blocks.push({ type: 'section', text: markup(invitationLine(app)) });
+  if (delivery) {
+    const preview = delivery.message;
+    const body = preview.body.replace(/https:\/\/join\.slack\.com\/t\/homologybio\/shared_invite\/\S+/g, '[Homology Slack join link]');
+    blocks.push({ type: 'section', text: plain(`To: ${preview.to}\nSubject: ${preview.subject}\n\n${body}`, 3000) });
+  } else if (app.status === 'approved' || emails.welcome.sentAt) {
+    blocks.push({ type: 'section', text: markup(emailLine(app, 'welcome')) });
+  }
+  if (app.status === 'approved' || locked) blocks.push({ type: 'section', text: markup(delivery?.includesInvite ? '*Slack invitation:* ready to send with the join link.' : invitationLine(app)) });
 
   if (app.notes.text) {
     const tooLong = app.notes.text.length > NOTE_LIMIT_IN_SLACK - 100;
@@ -205,7 +207,9 @@ export function applicationMessage(app, { reviewUrl, invitesUrl, drafts = {} }) 
   };
   const atCall = app.status === 'call';
   if (atCall && !call.inviteSentAt) emailStep('Write call invite', 'call', 'link_call_invite', 'Record call invite sent', 'call_sent');
-  if (app.status === 'approved' && !emails.welcome.sentAt) {
+  if (delivery) {
+    step.push(button(delivery.label, 'welcome_send', app.id, 'primary'));
+  } else if (app.status === 'approved' && !emails.welcome.sentAt) {
     emailStep('Write welcome email', 'welcome', 'link_welcome_email', 'Record welcome email sent', 'email_welcome_sent');
   }
   if (app.status === 'declined' && !emails.decline.sentAt) {
@@ -215,10 +219,11 @@ export function applicationMessage(app, { reviewUrl, invitesUrl, drafts = {} }) 
 
   const invite = [];
   if (inv.status === 'sent') {
-    invite.push(button('Mark as joined', 'inv_joined', app.id, next), button('Clear invitation record', 'inv_clear', app.id));
+    invite.push(button('Mark as joined', 'inv_joined', app.id, next));
+    if (!inv.providerId) invite.push(button('Clear invitation record', 'inv_clear', app.id));
   } else if (inv.status === 'joined') {
-    invite.push(button('Clear invitation record', 'inv_clear', app.id));
-  } else if (app.status === 'approved') {
+    if (!inv.providerId) invite.push(button('Clear invitation record', 'inv_clear', app.id));
+  } else if (app.status === 'approved' && !delivery?.includesInvite) {
     invite.push(
       linkButton('Open Slack invitations', 'link_invites', invitesUrl),
       button('Record invitation sent', 'inv_sent', app.id, next),
@@ -311,7 +316,7 @@ export function notesDialog(app) {
 
 // ---------- talking to Slack ----------
 
-export function createSlackReview({ cfg, store, now, event, fetchImpl = fetch }) {
+export function createSlackReview({ cfg, store, now, event, fetchImpl = fetch, deliverWelcome }) {
   const { botToken, signingSecret, channel, reviewers, teamId } = cfg.slack;
   const links = { reviewUrl: `${cfg.serviceUrl}/review`, invitesUrl: `${cfg.slackWorkspaceUrl}/admin/invites` };
   let botUserId = null;
@@ -322,6 +327,8 @@ export function createSlackReview({ cfg, store, now, event, fetchImpl = fetch })
   const draw = (app) =>
     applicationMessage(app, {
       ...links,
+      directWelcome: Boolean(deliverWelcome),
+      joinUrl: cfg.slackJoinUrl,
       drafts: draftUrls(app, { bookingUrl: cfg.callBookingUrl, maxLength: BUTTON_URL_LIMIT }),
     });
 
@@ -505,6 +512,20 @@ export function createSlackReview({ cfg, store, now, event, fetchImpl = fetch })
 
     const id = String(action.value || '');
     if (!APPLICATION_ID.test(id)) return refuse(400, 'unknown_application');
+
+    if (actionId === 'welcome_send') {
+      try {
+        if (!deliverWelcome) throw new DomainError('mail_off', 'The Homology email sender is unavailable.', 503);
+        const updated = await deliverWelcome(id, reviewer, 'slack');
+        await sync(updated);
+      } catch (err) {
+        if (!(err instanceof DomainError)) throw err;
+        await whisper(payload.response_url, err.message);
+        const current = await store.get(id);
+        if (current) await sync(current);
+      }
+      return ok;
+    }
 
     if (actionId === 'notes_edit') {
       const app = await store.get(id);

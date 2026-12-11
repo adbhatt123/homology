@@ -38,6 +38,7 @@ export function loadConfig(env = process.env) {
     siteUrl: env.SITE_URL || 'https://homology.bio/',
 
     // Slack: existing members sign in here. This is never an invitation link.
+    slackJoinUrl: String(env.HOMOLOGY_SLACK_JOIN_URL || '').trim(),
     slackWorkspaceUrl: (env.SLACK_WORKSPACE_URL || 'https://homologybio.slack.com').replace(/\/+$/, ''),
 
     // Optional: the receipt emailed to an applicant when their application is
@@ -107,6 +108,11 @@ export function loadConfig(env = process.env) {
   if (cfg.email.replyTo && !cfg.email.enabled) {
     problems.push('EMAIL_REPLY_TO is set but the receipt email is not: add RESEND_API_KEY and EMAIL_FROM.');
   }
+
+  if (cfg.slackJoinUrl && !/^https:\/\/join\.slack\.com\/t\/homologybio\/shared_invite\/[A-Za-z0-9_~-]+$/.test(cfg.slackJoinUrl)) {
+    problems.push('HOMOLOGY_SLACK_JOIN_URL must be a Homology workspace join link.');
+  }
+  if (cfg.slackJoinUrl && !cfg.email.enabled) problems.push('The welcome invite needs the Homology email sender.');
 
   if (cfg.callBookingUrl) {
     let ok = false;

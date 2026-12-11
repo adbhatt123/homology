@@ -15,8 +15,8 @@ The folder name starts with an underscore so GitHub Pages leaves it out of the p
 | Apply | Anyone | One record is stored with status `pending`. If the receipt is switched on, the applicant is emailed a short "we got it" note | No Slack access, no sign-in, and the receipt says nothing about the outcome |
 | Call (optional) | A reviewer | Status becomes `call`. The reviewer emails the applicant an invite to a short intro call from their own inbox, then records that it went out | Nothing is decided and nobody is invited |
 | Decide | A reviewer | Status becomes `approved` or `declined`, with who and when. This can follow a call or skip it | Nobody is invited |
-| Tell them | A reviewer | The reviewer sends a welcome or a decline email from their own inbox, then records that it went out | Nobody is invited. The welcome email holds no link |
-| Invite | A reviewer, only after approval | The reviewer invites that one email address in Slack by hand, then records it here | No shared invite link is ever used |
+| Welcome | A reviewer after approval | Preview the email on the private Slack card or review page. **Send welcome + invite** emails the applicant the configured Homology join link and records both steps on provider acceptance. | Approval alone never sends a message |
+| Invite only | A reviewer after an earlier manual welcome | **Send Slack invite** sends the join link without repeating the welcome. Earlier individual Slack invitations remain on record. | Sending the link does not mark the applicant as joined |
 
 Rules the server enforces (see `src/applications.js`, covered by `test/flow.test.js`):
 
@@ -101,18 +101,13 @@ To switch it off, remove the two lines and the secret from the deploy command.
 
 ### Welcome and decline emails
 
-After a decision the review view and the Slack message offer one more step, the same way as the call invite: a link opens a ready-to-send draft in the reviewer's own Gmail, and a button records that it went out. This service never sends email.
-
-- **Welcome**, after an approval. It says they are in and that a Slack invitation follows at the same address. Send it before or right after the invitation, since the invitation itself comes from Slack and says nothing about Homology.
-- **Decline**, after a decline. It is short and gives no reason, because the service cannot know the real one. Add one in the draft if you want to.
-
-The wording of all three emails is in `src/emails.js`. A record made by mistake is cleared in the review view.
+When the Homology sender is connected, approval shows a preview and a send button in Slack and in the review page. The email is addressed to the approved applicant. The reviewer can send it from either surface. Decline and intro-call emails still open as Gmail drafts.
 
 ### Slack invitations
 
-Slack only offers an API for sending workspace invitations on Enterprise Grid, so this service does not send them. After approval the review view shows a manual step: open `https://homologybio.slack.com/admin/invites`, invite the applicant's email as a member, then press "Record invitation sent". Nothing in this service can invite anyone to Slack, with or without the Slack review below.
+Configure `HOMOLOGY_SLACK_JOIN_URL` as a Secret Manager reference to the Homology workspace join link saved in Funnel. Update the secret when the workspace rotates its link. The public site and public configuration endpoint do not expose it. With the link configured, the welcome includes the invitation. Without it, a welcome email and an individual invitation are separate steps. If the Homology email sender is disabled, reviewers can use the manual process.
 
-`https://homologybio.slack.com` on the public page is a sign-in address for existing members. It is not an invitation. Do not publish or paste a reusable invite link anywhere.
+The application records provider acceptance separately from workspace membership. Concurrent sends share a transactional claim, and a provider retry uses the same message and idempotency key. If a request times out, use the same button again after a minute. Unconfirmed sends older than 23 hours need reconciliation against the provider’s history before a further attempt. Sending is always initiated by a reviewer.
 
 ## Introductions
 
@@ -137,7 +132,7 @@ What keeps this private and safe (see `src/slack.js`, covered by `test/slack.tes
 - **Only reviewers can decide.** Every button press must carry Slack's signature, come from the Homology workspace and that channel, and be made by someone listed in `SLACK_REVIEWERS` whose email is also in `ADMIN_EMAILS`. Anyone else gets a private "you are not set up to review" reply and nothing changes. Removing someone from `ADMIN_EMAILS` stops their Slack buttons at once.
 - **Answers cannot act on Slack.** What applicants wrote is sent as plain text only, so it cannot ping the channel, mention people, disguise a link or change formatting. The phone notification says "New Homology application" and names nobody.
 - **Applying still grants nothing.** The application is saved before Slack is contacted. If Slack is down, the applicant still gets the thank-you line, the application is in the review view, and it is posted to Slack the next time it changes.
-- **Approval still invites nobody.** After approval the message shows the same manual step as the review view. The app has no permission that could send an invitation.
+- **Approval saves the decision.** A separate click emails the welcome with the Slack join link to the approved address.
 
 The app's permissions are `chat:write` and `groups:read`. It cannot read messages or member emails.
 

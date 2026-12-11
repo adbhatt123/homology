@@ -504,9 +504,21 @@
         h('div', { class: 'state' }, h('span', { class: 'chip' }, 'Sent')),
         h('p', { class: 'meta' }, `Recorded by ${email.sentBy} on ${fmt(email.sentAt)}.`),
         current ? null : h('p', { class: 'meta' }, 'This went out before the decision changed.'),
-        h('div', { class: 'actions' }, button('Clear record', 'clear', false)),
+        email.providerId ? null : h('div', { class: 'actions' }, button('Clear record', 'clear', false)),
       );
-    } else {
+    }
+    if (kind === 'welcome' && app.welcomePreview) {
+      const preview = app.welcomePreview.message;
+      body.push(
+        h('p', { class: 'meta' }, `To: ${preview.to}`),
+        h('strong', {}, preview.subject),
+        ...preview.body.split('\n\n').map((line) => h('p', {}, line)),
+        h('button', {
+          type: 'button', class: 'btn primary', disabled: state.busy,
+          onclick: () => act(async () => replace((await api('POST', `/api/applications/${app.id}/welcome`, {})).application)),
+        }, app.welcomePreview.label),
+      );
+    } else if (!email.sentAt) {
       const draft = safeDraftUrl(app.emailUrls && app.emailUrls[kind]);
       body.push(
         h('div', { class: 'state' }, h('span', { class: 'chip quiet' }, 'Not sent')),
@@ -570,6 +582,8 @@
 
     if (inv.status === 'not_sent' && app.status !== 'approved') {
       body.push(h('p', { class: 'meta' }, 'Available once this application is approved. Applying or being approved never adds anyone to Slack on its own.'));
+    } else if (app.welcomePreview?.includesInvite) {
+      body.push(h('p', { class: 'meta' }, 'The email above includes the Homology Slack join link. Sending it records the invitation here.'));
     } else if (inv.status === 'not_sent') {
       const copyBtn = h('button', { type: 'button', class: 'link copy', 'data-focus': `copyinv-${app.id}` }, 'Copy');
       copyBtn.addEventListener('click', () => copy(app.answers.email, copyBtn));
@@ -588,13 +602,13 @@
       body.push(
         h('div', { class: 'state' }, h('span', { class: 'chip' }, INVITATION_LABELS.sent)),
         h('p', { class: 'meta' }, `Recorded by ${inv.sentBy} on ${fmt(inv.sentAt)}.`),
-        h('div', { class: 'actions' }, button('Mark as joined', 'joined', true), button('Clear record', 'clear', false)),
+        h('div', { class: 'actions' }, button('Mark as joined', 'joined', true), inv.providerId ? null : button('Clear record', 'clear', false)),
       );
     } else {
       body.push(
         h('div', { class: 'state' }, h('span', { class: 'chip' }, INVITATION_LABELS.joined)),
         h('p', { class: 'meta' }, `Invited by ${inv.sentBy} on ${fmt(inv.sentAt)}. Joined, recorded by ${inv.joinedRecordedBy} on ${fmt(inv.joinedAt)}.`),
-        h('div', { class: 'actions' }, button('Clear record', 'clear', false)),
+        inv.providerId ? null : h('div', { class: 'actions' }, button('Clear record', 'clear', false)),
       );
     }
     return h('section', { class: 'panel' }, h('h3', {}, 'Slack invitation'), body);
