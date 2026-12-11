@@ -1,5 +1,4 @@
-// Sends the one email this service sends by itself: the receipt an applicant
-// gets when their application is saved (see src/emails.js).
+// Delivers application receipts and reviewer-initiated welcome emails.
 //
 // It goes out through Resend, a mail delivery service, from an address on
 // homology.bio. Three settings switch it on together: RESEND_API_KEY,
@@ -24,12 +23,12 @@ export function createMailer({ cfg, fetchImpl = fetch }) {
   const { apiKey, from, replyTo } = cfg.email;
 
   return {
-    async send({ to, subject, body }) {
+    async send({ to, subject, body }, idempotencyKey) {
       let res;
       try {
         res = await fetchImpl(RESEND_API, {
           method: 'POST',
-          headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+          headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}) },
           body: JSON.stringify({ from, to: [to], subject, text: body, ...(replyTo ? { reply_to: replyTo } : {}) }),
           signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
         });
@@ -46,6 +45,11 @@ export function createMailer({ cfg, fetchImpl = fetch }) {
           name = '';
         }
         throw new MailError(`${res.status}${/^[a-z_]{1,40}$/.test(name) ? `_${name}` : ''}`);
+      }
+      if (idempotencyKey) {
+        const accepted = await res.json();
+        if (!accepted.id) throw new MailError('missing_email_id');
+        return accepted.id;
       }
     },
   };

@@ -38,7 +38,8 @@ import {
   spamCheckOf,
   STATUS_LABELS,
 } from './applications.js';
-import { draftUrls, receiptEmail } from './emails.js';
+import { sendWelcome } from './welcome.js';
+import { draftUrls, receiptEmail, welcomeDelivery } from './emails.js';
 import { INTRO_STATUS_LABELS, assertMember, newIntroduction, setIntroReason, setIntroStatus } from './introductions.js';
 import { MailError, createMailer } from './mailer.js';
 import { MemoryStore, FirestoreStore } from './store.js';
@@ -197,9 +198,9 @@ export async function createApp({
 
   const event = (name, fields = {}) => log.info(JSON.stringify({ event: name, at: now().toISOString(), ...fields }));
 
-  const slack = cfg.slack.enabled ? createSlackReview({ cfg, store, now, event, fetchImpl: slackFetch }) : null;
-
   const mailer = createMailer({ cfg, fetchImpl: mailFetch });
+  const deliverWelcome = (id, reviewer, via) => sendWelcome({ id, reviewer, via, store, mailer, now, joinUrl: cfg.slackJoinUrl });
+  const slack = cfg.slack.enabled ? createSlackReview({ cfg, store, now, event, fetchImpl: slackFetch, deliverWelcome: mailer && deliverWelcome }) : null;
 
   // Tells the applicant we have their application. It is already saved, so
   // nothing here can lose it: a receipt that fails is logged and skipped.
@@ -384,7 +385,8 @@ export async function createApp({
       call: callOf(app),
       emails: emailsOf(app),
       callInviteUrl: drafts.call,
-      emailUrls: { welcome: drafts.welcome, decline: drafts.decline },
+      emailUrls: { welcome: mailer ? null : drafts.welcome, decline: drafts.decline },
+      welcomePreview: mailer ? (app.welcomeAttempt || welcomeDelivery(app, cfg.slackJoinUrl)) : null,
     };
   };
 
@@ -408,6 +410,15 @@ export async function createApp({
     if (!updated) throw new HttpError(404, 'not_found');
     if (slack) await atMost(SLACK_WAIT_MS, slack.sync(updated));
     send(res, 200, { application: forReviewer(updated, admin) });
+  }
+
+  async function sendWelcomeFromReview(req, res, id) {
+    const reviewer = requireAdmin(req);
+    guardWrite(req);
+    await readJson(req);
+    const updated = await deliverWelcome(id, reviewer, 'review');
+    if (slack) await atMost(SLACK_WAIT_MS, slack.sync(updated));
+    send(res, 200, { application: forReviewer(updated, reviewer) });
   }
 
   // ---------- introductions between members ----------
@@ -461,6 +472,7 @@ export async function createApp({
   }
 
   const routes = [
+    ['POST', /^\/api\/applications\/([0-9a-f-]{36})\/welcome$/, (req, res, [id]) => sendWelcomeFromReview(req, res, id)],
     ['POST', /^\/api\/slack\/interactions$/, (req, res) => slackInteraction(req, res)],
     ['POST', /^\/api\/session$/, (req, res) => signIn(req, res)],
     ['POST', /^\/api\/dev-session$/, (req, res) => devSignIn(req, res)],
@@ -548,7 +560,7 @@ export async function createApp({
           slack: {
             workspaceUrl: cfg.slackWorkspaceUrl,
             invitePeopleUrl: `${cfg.slackWorkspaceUrl}/admin/invites`,
-            integration: 'manual',
+            integration: cfg.slackJoinUrl ? 'welcome_email' : 'manual',
           },
           call: { bookingLinkSet: Boolean(cfg.callBookingUrl) },
           receipt: { on: Boolean(mailer) },

@@ -94,6 +94,7 @@ export function setStatus(app, status, admin, nowIso) {
     throw new DomainError('invalid_status', 'Status must be pending, call, approved or declined.');
   }
   if (app.status === status) return app;
+  if (app.welcomeAttempt) throw new DomainError('welcome_in_progress', 'A welcome email is awaiting delivery confirmation. Check it before changing the decision.', 409);
   if (app.invitation.status !== 'not_sent') {
     throw new DomainError(
       'invitation_on_record',
@@ -159,6 +160,12 @@ export function recordDecisionEmail(app, kind, action, admin, nowIso) {
     throw new DomainError('invalid_email', 'Email must be welcome or decline.');
   }
   const emails = emailsOf(app);
+  if (kind === 'welcome' && emails.welcome.providerId && action === 'clear') {
+    throw new DomainError('welcome_delivered', 'The mail service already accepted this welcome email.', 409);
+  }
+  if (kind === 'welcome' && app.welcomeAttempt) {
+    throw new DomainError('welcome_in_progress', 'A welcome email is awaiting delivery confirmation.', 409);
+  }
 
   if (action === 'clear') {
     if (!emails[kind].sentAt) return app;
@@ -194,6 +201,8 @@ export function recordDecisionEmail(app, kind, action, admin, nowIso) {
 //         "clear"  the record was made by mistake, or the invitation was revoked
 export function recordInvitation(app, action, admin, nowIso, method = 'manual') {
   const inv = app.invitation;
+  if (app.welcomeAttempt) throw new DomainError('welcome_in_progress', 'Wait for the welcome email delivery to finish before updating the invitation.', 409);
+  if (inv.providerId && action === 'clear') throw new DomainError('invite_delivered', 'The join link has already been emailed to this applicant.', 409);
 
   if (action === 'clear') {
     if (inv.status === 'not_sent') return app;

@@ -904,3 +904,42 @@ test('without a receipt the Slack post does not claim one', async () => {
   assert.ok(!texts(slack.of('chat.postMessage')[0].args.blocks, 'mrkdwn').join('\n').includes('Receipt'));
   await app.close();
 });
+
+test('an approved applicant gets the join link once when a reviewer clicks Send in Slack', async (t) => {
+  const slack = fakeSlack();
+  const mail = [];
+  const joinUrl = 'https://join.slack.com/t/homologybio/shared_invite/test-link';
+  const app = await boot({ ...SLACK, RESEND_API_KEY: 'test', EMAIL_FROM: 'hello@homology.bio', HOMOLOGY_SLACK_JOIN_URL: joinUrl }, {
+    slackFetch: slack.fetchImpl,
+    mailFetch: async (_, init) => {
+      mail.push({ body: JSON.parse(init.body), key: init.headers['Idempotency-Key'] });
+      return Response.json({ id: 'test-provider-id' });
+    },
+  });
+  t.after(app.close);
+  await app.apply(valid());
+  const { id } = await only(app);
+  await send(app, press('welcome_send', id));
+  await send(app, press('status_approved', id));
+  const blocks = slack.of('chat.update').at(-1).args.blocks;
+  assert.ok(buttons(blocks).includes('welcome_send'));
+  assert.ok(!buttons(blocks).includes('link_welcome_email'));
+  assert.ok(!JSON.stringify(blocks).includes(joinUrl));
+  await send(app, press('welcome_send', id, { user: { id: MEMBER } }));
+  assert.equal(mail.length, 1, 'only the application receipt has been sent');
+  const url = '/api/applications/' + id + '/welcome';
+  assert.equal((await app.call('POST', url, { body: {} })).status, 401);
+  await Promise.all([send(app, press('welcome_send', id)), send(app, press('welcome_send', id))]);
+  assert.equal((await app.call('POST', url, { cookie: app.cookieFor(ADMIN), body: {} })).status, 409);
+  assert.equal(mail.length, 2);
+  assert.deepEqual(mail[1].body.to, [valid().email]);
+  assert.ok(mail[1].body.text.includes(joinUrl));
+  assert.ok(mail[1].key);
+  const doc = await only(app);
+  assert.equal(doc.emails.welcome.providerId, 'test-provider-id');
+  assert.equal(doc.invitation.method, 'welcome_email');
+  assert.equal(doc.invitation.status, 'sent');
+  assert.equal(doc.invitation.sentBy, ADMIN);
+  assert.equal(doc.history.at(-1).via, 'slack');
+  assert.ok(!buttons(slack.of('chat.update').at(-1).args.blocks).includes('welcome_send'));
+});

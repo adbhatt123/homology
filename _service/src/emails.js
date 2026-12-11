@@ -3,11 +3,9 @@
 // One is sent by this service itself: the receipt, the moment an application
 // is saved. It says we have it and nothing about the outcome.
 //
-// The other three are sent by a reviewer, by hand: the invite to an intro
-// call, the welcome after an approval, and the note after a decline. For
-// those the service only writes the draft and opens it in the reviewer's own
-// Gmail, so each is read by a person and goes out from their own address.
-// The reviewer then records that it was sent.
+// Reviewers send welcomes through the configured Homology sender. Call and
+// decline drafts, and manual fallback emails, open in the reviewer's Gmail.
+//
 //
 // To change the wording, edit the text below. To add the booking link, set
 // CALL_BOOKING_URL (see README.md, "The intro call").
@@ -69,6 +67,28 @@ export function welcomeEmail(app) {
     "You'll get a Slack invitation at this address shortly. That's where the community talks day to day, so accept it when it arrives and say hello.",
     "We'll also reach out with introductions as we come across people you should meet.",
   ]);
+}
+
+// Build the message for the remaining step on an approved application.
+export function welcomeDelivery(app, joinUrl) {
+  if (app.status !== 'approved') return null;
+  const includesWelcome = !app.emails?.welcome?.sentAt;
+  const includesInvite = Boolean(joinUrl) && app.invitation.status === 'not_sent';
+  if (!includesWelcome && !includesInvite) return null;
+  const label = includesInvite ? (includesWelcome ? 'Send welcome + invite' : 'Send Slack invite') : 'Send welcome email';
+  const intro = 'When you get a chance, we’d love a quick intro about what you’re working on and who you’d like to meet. That helps us figure out who to connect you with.';
+  let message;
+  if (includesInvite) {
+    const subject = includesWelcome ? WELCOME_SUBJECT : 'Your Homology Slack invite';
+    const paragraphs = includesWelcome ? ['Welcome to Homology! We’re glad you’re joining us.'] : [];
+    message = letter(app, subject, [...paragraphs, 'Join the Homology Slack here: ' + joinUrl, intro]);
+  } else if (app.invitation.status !== 'not_sent') {
+    const opening = app.invitation.status === 'joined' ? 'It’s good to have you in the Homology Slack.' : 'Your invitation to the Homology Slack went to this email address.';
+    message = letter(app, WELCOME_SUBJECT, [opening, intro]);
+  } else {
+    message = welcomeEmail(app);
+  }
+  return { label, includesInvite, includesWelcome, message };
 }
 
 // Sent after a decline. Short, and it gives no reason, because the service
