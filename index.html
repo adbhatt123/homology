@@ -354,6 +354,8 @@
   @media (min-width: 60rem) {
     .dinner { grid-template-columns: minmax(0, 1fr) 34rem; }
   }
+  /* Gatherings after the first sit closer, so the series reads as one list. */
+  .dinner + .dinner { margin-top: clamp(2.75rem, 6vw, 4rem); }
   .dinner h2 {
     font-size: clamp(1.75rem, 1.3rem + 2vw, 2.75rem);
     font-weight: 400;
@@ -383,7 +385,8 @@
   }
   .facts {
     display: grid;
-    grid-template-columns: max-content minmax(0, 1fr);
+    /* A shared minimum keeps the facts of every gathering lined up. */
+    grid-template-columns: minmax(3.5rem, max-content) minmax(0, 1fr);
     gap: 0.45rem 1.5rem;
     margin-top: 1.75rem;
     font-size: 1.0625rem;
@@ -598,6 +601,22 @@
       <div>
         <p class="dinner-theme">From promising molecules to evidence in humans, focusing on usable patient data, connecting molecular predictions to clinical outcomes, and differences in treatment response and safety.</p>
         <a class="btn quiet" href="https://luma.com/techbio-data-dinner-dec21">Request a dinner invitation</a>
+      </div>
+    </section>
+
+    <section class="dinner" aria-labelledby="breakfast-title">
+      <div>
+        <h2 id="breakfast-title"><span class="series">Homology Series 02<span class="vh">:</span></span> AI &times; Bio Breakfast at JPM</h2>
+        <dl class="facts">
+          <dt>when</dt><dd>January 14, 2027, during JPM Week</dd>
+          <dt>where</dt><dd>San Francisco, venue shared with confirmed guests</dd>
+          <dt>seats</dt><dd>20 to 25, attendance by request and host approval</dd>
+          <dt>hosts</dt><dd>Homology and Bessemer Venture Partners</dd>
+        </dl>
+      </div>
+      <div>
+        <p class="dinner-theme">Breakfast for PhD students, postdocs and research scientists who use AI to study human biology, plus a few early-stage founders turning that work into companies. The question on the table: when has a model changed the experiment you ran next? Bring a result or a question to talk through over coffee.</p>
+        <a class="btn quiet" href="https://luma.com/homology-02-jpm-breakfast">Request a breakfast seat</a>
       </div>
     </section>
   </main>
