@@ -161,6 +161,8 @@ export function applicationMessage(app, { reviewUrl, invitesUrl, drafts = {}, di
         markup('*City*'), plain(a.city, 2000),
         markup('*Email*'), plain(a.email, 2000),
         markup('*LinkedIn*'), plain(a.linkedinUrl, 2000),
+        // Applications sent before the form asked have no answer here.
+        ...(a.heardFrom ? [markup('*Heard about us*'), plain(a.heardFrom, 2000)] : []),
       ],
     },
     ...QUESTIONS.flatMap(([question, key]) => [

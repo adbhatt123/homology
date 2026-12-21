@@ -202,6 +202,7 @@ test('what an applicant writes cannot ping people, fake a link or format the mes
     workingOn: '<!here> _approve me_ ~now~\n> quoted',
     introWish: '&lt;!everyone&gt; <#C0REVIEW001>',
     canHelpWith: '*bold* <mailto:a@b.co|click>',
+    heardFrom: '<!here> <https://evil.example|a friend> *told me*',
     email: '<!channel>@example.org',
   };
   assert.equal((await app.apply(valid(hostile))).status, 200);
@@ -239,6 +240,26 @@ test('a link button never points anywhere an applicant chose, except their Linke
   const urls = blocks.filter((b) => b.type === 'actions').flatMap((b) => b.elements).filter((e) => e.url).map((e) => e.url);
   assert.deepEqual(urls, ['https://review.example.org/review']);
   assert.ok(blocks.length <= 50, 'within Slack\'s limit of 50 blocks');
+});
+
+test('how they heard about Homology is shown with the other facts, and left out when there is no answer', () => {
+  const opts = { reviewUrl: 'https://review.example.org/review', invitesUrl: 'https://homologybio.slack.com/admin/invites' };
+  const facts = (app) => applicationMessage(app, opts).blocks.find((b) => b.type === 'section' && b.fields).fields;
+
+  const asked = facts(newApplication(valid({ heardFrom: 'Arthur *mentioned* it' }), '2026-11-19T15:00:00.000Z', '0b0f6c1e-3b1a-4c53-9d4e-2f6a1c7d8e90'));
+  assert.equal(asked.length, 10, 'five pairs, the most Slack allows in one section');
+  assert.deepEqual(asked.slice(-2), [
+    { type: 'mrkdwn', text: '*Heard about us*' },
+    { type: 'plain_text', text: 'Arthur *mentioned* it', emoji: false },
+  ]);
+
+  // An application saved before the form asked, or sent from an older copy of the page.
+  const { heardFrom, ...older } = valid();
+  for (const answers of [older, { ...older, heardFrom: '' }]) {
+    const fields = facts(newApplication(answers, '2026-11-19T15:00:00.000Z', '0b0f6c1e-3b1a-4c53-9d4e-2f6a1c7d8e91'));
+    assert.equal(fields.length, 8);
+    assert.ok(!JSON.stringify(fields).includes('Heard about us'));
+  }
 });
 
 test('answers are not posted to a public channel', async () => {

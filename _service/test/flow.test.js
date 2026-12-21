@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { THANKS } from '../src/server.js';
+import { OPTIONAL } from '../src/validate.js';
 import { ADMIN, OUTSIDER, SECOND_ADMIN, SITE, boot, valid } from './helpers.js';
 
 const only = async (app) => (await app.store.list())[0];
@@ -42,7 +43,7 @@ test('an applicant cannot set their own status or invitation', async () => {
 
 test('a submission missing any required field is rejected and not stored', async () => {
   const app = await boot({ APPLY_PER_IP: '100' });
-  for (const field of Object.keys(valid())) {
+  for (const field of Object.keys(valid()).filter((f) => !OPTIONAL.includes(f))) {
     const res = await app.apply(valid({ [field]: ' ' }));
     assert.equal(res.status, 422, field);
     const body = await res.json();
@@ -50,6 +51,19 @@ test('a submission missing any required field is rejected and not stored', async
     assert.deepEqual(Object.keys(body.errors), [field]);
   }
   assert.equal((await app.store.list()).length, 0);
+  await app.close();
+});
+
+test('an application from a page without the newest question is saved, not turned away', async () => {
+  const app = await boot();
+  const { heardFrom, ...olderPage } = valid();
+  const res = await app.apply(olderPage);
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { ok: true, message: THANKS });
+  const doc = await only(app);
+  assert.equal(doc.status, 'pending');
+  assert.equal(doc.answers.heardFrom, '');
+  assert.equal(doc.answers.canHelpWith, olderPage.canHelpWith);
   await app.close();
 });
 

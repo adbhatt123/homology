@@ -248,7 +248,7 @@
     const q = state.query.trim().toLowerCase();
     if (!q) return true;
     const a = app.answers;
-    return [a.fullName, a.email, a.roleAndOrg, a.city].some((v) => String(v).toLowerCase().includes(q));
+    return [a.fullName, a.email, a.roleAndOrg, a.city, a.heardFrom || ''].some((v) => String(v).toLowerCase().includes(q));
   }
 
   function toolbar() {
@@ -357,6 +357,8 @@
         h('dt', {}, 'LinkedIn'), h('dd', {}, profile ? h('a', { href: profile, target: '_blank', rel: 'noopener noreferrer' }, profile.replace(/^https:\/\/(www\.)?/, '')) : a.linkedinUrl),
         h('dt', {}, 'City'), h('dd', {}, a.city),
         h('dt', {}, 'Role'), h('dd', {}, a.roleAndOrg),
+        // Applications sent before the form asked have no answer here.
+        a.heardFrom ? [h('dt', {}, 'Heard about us'), h('dd', {}, a.heardFrom)] : null,
         h('dt', {}, 'Applied'), h('dd', {}, fmt(app.createdAt)),
         // The automatic "we got it" email. Shown once it exists, or when it should have gone out and did not.
         app.receipt && app.receipt.sentAt

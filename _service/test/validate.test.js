@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FIELDS, LIMITS, normalizeLinkedin, validateApplication } from '../src/validate.js';
+import { FIELDS, LIMITS, OPTIONAL, normalizeLinkedin, validateApplication } from '../src/validate.js';
 import { valid } from './helpers.js';
 
 test('a complete application passes', () => {
@@ -9,9 +9,12 @@ test('a complete application passes', () => {
   assert.deepEqual(r.errors, {});
 });
 
-test('every one of the eight fields is required', () => {
-  assert.equal(FIELDS.length, 8);
-  for (const field of FIELDS) {
+const MUST_ANSWER = FIELDS.filter((f) => !OPTIONAL.includes(f));
+
+test('eight fields are required, and how they heard about Homology is the one that is not', () => {
+  assert.equal(MUST_ANSWER.length, 8);
+  assert.deepEqual(OPTIONAL, ['heardFrom']);
+  for (const field of MUST_ANSWER) {
     for (const empty of ['', '   ', undefined, null, 42]) {
       const r = validateApplication(valid({ [field]: empty }));
       assert.equal(r.ok, false, `${field} = ${JSON.stringify(empty)} should fail`);
@@ -20,9 +23,25 @@ test('every one of the eight fields is required', () => {
   }
 });
 
-test('an empty submission reports all eight fields', () => {
+test('an empty submission reports all eight required fields', () => {
   const r = validateApplication({});
-  assert.deepEqual(Object.keys(r.errors).sort(), [...FIELDS].sort());
+  assert.deepEqual(Object.keys(r.errors).sort(), [...MUST_ANSWER].sort());
+});
+
+test('how they heard about Homology is kept when given and never blocks an application', () => {
+  const given = validateApplication(valid({ heardFrom: '  Arthur mentioned it at the dinner.  ' }));
+  assert.equal(given.ok, true);
+  assert.equal(given.values.heardFrom, 'Arthur mentioned it at the dinner.');
+
+  // A page that was open or cached before the question existed sends no answer at all.
+  const { heardFrom, ...olderPage } = valid();
+  for (const input of [olderPage, valid({ heardFrom: '' }), valid({ heardFrom: '   ' }), valid({ heardFrom: null }), valid({ heardFrom: 42 })]) {
+    const r = validateApplication(input);
+    assert.equal(r.ok, true);
+    assert.equal(r.values.heardFrom, '');
+  }
+
+  assert.ok(validateApplication(valid({ heardFrom: 'x'.repeat(LIMITS.heardFrom + 1) })).errors.heardFrom);
 });
 
 test('email must look like an email', () => {

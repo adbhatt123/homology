@@ -574,6 +574,12 @@
           <textarea id="f-help" name="canHelpWith" rows="4" maxlength="1500" aria-describedby="h-help" required></textarea>
         </div>
 
+        <div class="field wide">
+          <label for="f-heard">How did you hear about Homology?</label>
+          <p class="hint" id="h-heard">A person, an event or wherever you came across us.</p>
+          <input id="f-heard" name="heardFrom" type="text" autocomplete="off" maxlength="200" aria-describedby="h-heard" required>
+        </div>
+
         <div class="trap" aria-hidden="true">
           <label for="f-blank">Leave this field empty</label>
           <input id="f-blank" name="leave_blank" type="text" tabindex="-1" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other">
@@ -667,7 +673,8 @@
         roleAndOrg: 'Please enter your current role and organization.',
         workingOn: 'Please answer this question.',
         introWish: 'Please answer this question.',
-        canHelpWith: 'Please answer this question.'
+        canHelpWith: 'Please answer this question.',
+        heardFrom: 'Please answer this question.'
       };
 
       function check(name, value) {

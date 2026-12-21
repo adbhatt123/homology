@@ -10,9 +10,16 @@ export const LIMITS = {
   workingOn: 1500,
   introWish: 1500,
   canHelpWith: 1500,
+  heardFrom: 200,
 };
 
 export const FIELDS = Object.keys(LIMITS);
+
+// "How did you hear about Homology?" was added to the form after it opened.
+// The page asks everyone for an answer. The service takes an application
+// without one, so a page that was open or cached before the question existed
+// can still send. A missing answer is saved as an empty string.
+export const OPTIONAL = ['heardFrom'];
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -67,7 +74,7 @@ export function validateApplication(input) {
 
   for (const field of FIELDS) {
     values[field] = clean(src[field]);
-    if (!values[field]) errors[field] = REQUIRED[field];
+    if (!values[field] && !OPTIONAL.includes(field)) errors[field] = REQUIRED[field];
   }
 
   if (!errors.email && !EMAIL.test(values.email)) {

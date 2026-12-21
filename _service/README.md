@@ -65,6 +65,12 @@ The field is called `leave_blank` on the page and is hidden with `display: none`
 
 Before 2026-11-24 a filled hidden field made the service answer "Thanks" and keep nothing. One real application was lost that way, which is why it works like this now.
 
+### How they heard about Homology
+
+The form asks "How did you hear about Homology?" as its ninth question, added on 2026-12-21. The page asks everyone for an answer. The service saves an application without one, as an empty answer, so a page that was open or cached before the question existed can still send. `OPTIONAL` in `src/validate.js` holds that rule.
+
+Reviewers see the answer as "Heard about us" with the other facts in the review view and in Slack, and the review view's search looks at it too. Applications from before the question was added have no answer, so the line is left out for them.
+
 ### The receipt
 
 This is the one email the service sends by itself. When an application is saved, the applicant gets a short note: we got it, you'll hear back from us soon. It is plain text, holds no link, and says nothing about the outcome. The wording is in `src/emails.js`.

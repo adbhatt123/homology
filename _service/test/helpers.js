@@ -18,6 +18,7 @@ export const valid = (over = {}) => ({
   workingOn: 'Mapping how a cell type responds to a drug.\nSecond line.',
   introWish: 'A clinician who runs early trials in oncology.',
   canHelpWith: 'Single-cell data pipelines.',
+  heardFrom: 'A friend who came to the first dinner.',
   ...over,
 });
 
